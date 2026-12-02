@@ -1,0 +1,25 @@
+set_day:
+  name: Set whole-day meals
+  description: Experimental admin-only change of all meals for a single day. Validates current server actions.
+  fields:
+    account_id:
+      required: true
+      selector:
+        text:
+    day:
+      required: true
+      selector:
+        date:
+    meal_ids:
+      required: true
+      selector:
+        text:
+          multiple: true
+    ordered:
+      required: true
+      selector:
+        boolean:
+    confirm:
+      required: true
+      selector:
+        boolean:
