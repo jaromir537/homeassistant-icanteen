@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect iCanteen",
+        "description": "Enter your canteen URL and credentials.",
+        "data": {
+          "url": "Canteen URL",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Use an HTTPS strav.nasejidelna.cz URL with a canteen number."
+    },
+    "abort": {
+      "already_configured": "Account already configured."
+    }
+  }
+}
