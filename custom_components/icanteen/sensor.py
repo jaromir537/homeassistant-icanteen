@@ -207,6 +207,9 @@ class CanteenSensor(CoordinatorEntity,SensorEntity):
     def __init__(self,coordinator,entry,key,name,icon,unit):
         super().__init__(coordinator)
         self.key = key
+        self._account_id = entry.entry_id
+        self._account_name = entry.data.get("account_name") or entry.title
+        self._card_key = name.lower().replace(" ", "_").removeprefix("icanteen_")
         self._attr_name = name
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_icon = icon
@@ -225,6 +228,14 @@ class CanteenSensor(CoordinatorEntity,SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        return {
+            **self._data_attributes(),
+            "icanteen_account_id": self._account_id,
+            "icanteen_account_name": self._account_name,
+            "icanteen_key": self._card_key,
+        }
+
+    def _data_attributes(self):
         data = self.coordinator.data
         val = data.get(self.key)
         if self.key.startswith("menu_"):
