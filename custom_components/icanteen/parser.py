@@ -115,6 +115,7 @@ def menu(root):
         food = re.sub(r"\s+([,.;])", r"\1", txt(m, ("sub",))).strip(" ,")
         timings = [txt(n) for n in item.all(cls="timing-row")]
         result.setdefault(day, []).append({
+            "meal_id": b.a["id"].split("-")[1],
             "name": name, "food": food, "price": price,
             "allergens": allergens, "status": status or ("objednáno" if ordered is True else "neobjednáno" if ordered is False else "nezjištěno"),
             "ordered": ordered, "quantity": quantity(txt(b.first(cls="warning"))),
