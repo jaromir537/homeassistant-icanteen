@@ -1,2 +1,47 @@
-# homeassistant-icanteen
-iCanteen integration for Home Assistant – Czech school meals, menus, credit and payments.
+# iCanteen for Home Assistant
+
+Neoficiální integrace českého školního stravování iCanteen. / Unofficial integration for Czech school meal portal iCanteen.
+
+**Beta 2.0.0-beta.1** — tested by the author with one canteen and Home Assistant 2026.11.3 before generalizing the configuration. The public variant has not yet been tested end-to-end. Not affiliated with the portal vendor.
+
+## Funkce / Features
+
+- Kredit, limit účtu, zbývající částka a datum objednané stravy / Credit, account limit, remaining allowance and last ordered date.
+- Denní, týdenní, příští týden a měsíční jídelníček včetně cen, alergenů, stavů a dostupných časů / Daily, weekly and monthly menus with available prices, allergens, statuses and timing.
+- Objednávky, výdej, historie plateb, poslední stravné a školné / Orders, issued meals, payment history and latest meal and tuition payments.
+- Cena objednané stravy za období / Ordered meal cost by period, not the same as actual paid amounts.
+- Volitelná vlastní karta / Optional custom dashboard card.
+
+## Instalace / Installation
+
+### Ručně / Manual
+
+1. Download this repository, copy `custom_components/icanteen` into Home Assistant's `/config/custom_components/`.
+2. Restart Home Assistant.
+3. Settings → Devices & services → Add integration → iCanteen.
+4. Enter your own HTTPS canteen address (e.g. `https://strav.nasejidelna.cz/<canteen-number>`) and your credentials. A trailing `/login` is accepted.
+
+### HACS (experimental)
+
+Add this repository as a custom repository, category **Integration**, and select iCanteen. Restart Home Assistant and add the integration as above. HACS metadata is included, but installation has not yet been verified and this project is not in the default HACS catalog.
+
+## Dashboard
+
+Copy `frontend/sw-icanteen-card.js` into `/config/www/`. Add `/local/sw-icanteen-card.js?v=2` as a JavaScript module in dashboard resources. Add a manual card:
+
+```yaml
+type: custom:sw-icanteen-card
+title: Školní stravování
+```
+
+Optional: set `canteen_url` to your own HTTPS iCanteen login address to show an external link. For installations with multiple accounts or changed entity IDs, the card accepts an `entities` mapping from its keys to actual sensor IDs. Default entity IDs are `sensor.icanteen_<key>`.
+
+## Omezení / Limitations
+
+This integration is read-only. Ordering and cancellation are performed on the canteen website; bank account information and automatic payments are not supported. Data depends on each canteen's configuration, HTML and default date filters. Missing menu information does not mean no meals are ordered. Menu cache normally refreshes every two hours; account data every 30 minutes. Manual refresh does not bypass the menu cache. Login failures may leave the config entry in a retry state. Do not rely on this beta for allergen safety, order deadlines, or accounting without checking the official portal.
+
+Credentials are stored in the Home Assistant config entry. Keep your HA instance and backups private. Entity attributes may include meal and payment history; restrict dashboard access appropriately. Do not attach real credentials, tokens, student names or unredacted logs to issues.
+
+## Licence / License
+
+MIT. Contributions and anonymized compatibility reports are welcome.
