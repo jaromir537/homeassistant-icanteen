@@ -32,10 +32,12 @@ class SWICanteenCard extends HTMLElement {
     const hasOrder=meals.some(m=>m.ordered===true);
     const desired=!hasOrder;
     const pending=meals.filter(m=>m.ordered!==desired);
-    const valid=known&&pending.length>0&&pending.every(m=>m.can_change===true)&&(desired?new Set(meals.map(m=>m.name.toLowerCase())).size===meals.length:pending.every(m=>m.quantity===1));
+    const names=meals.map(m=>String(m.name||"").toLowerCase().trim());
+    const valid=known&&pending.length>0&&pending.every(m=>m.can_change===true&&m.day_action===(desired?"make":"delete"))&&(desired?new Set(names).size===names.length&&names.every(n=>["přesnídávka","snídaně","oběd","svačina","večeře"].includes(n)):pending.every(m=>m.quantity===1));
     const key=id+":"+day.date;
     const b=add(parent,"button",desired?"Přihlásit celý den":"Odhlásit celý den",desired?"":"cancel");
-    b.type="button";b.disabled=!id||!valid||this._busy===key||["unknown","unavailable"].includes(state?.state);
+    const localToday=new Date();const today=[localToday.getFullYear(),String(localToday.getMonth()+1).padStart(2,"0"),String(localToday.getDate()).padStart(2,"0")].join("-");
+    b.type="button";b.disabled=!id||!valid||day.date<today||!!this._busy||["unknown","unavailable"].includes(state?.state);
     if(!valid)add(parent,"div","Změna není dostupná nebo stav není jednoznačný.","small");
     if(this._result?.key===key)add(parent,"div",this._result.text,this._result.ok?"ok":"warn");
     b.onclick=async()=>{
