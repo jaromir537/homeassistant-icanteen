@@ -2,7 +2,7 @@
 
 Neoficiální integrace českého školního stravování iCanteen. / Unofficial integration for Czech school meal portal iCanteen.
 
-**Beta 2.1.0-beta.1** — tested by the author with one canteen and Home Assistant 2026.11.3 before generalizing the configuration. The public variant has not yet been tested end-to-end. Not affiliated with the portal vendor.
+**Beta 2.2.0-beta.1** — tested by the author with one canteen and Home Assistant 2026.11.3 before generalizing the configuration. The public variant has not yet been tested end-to-end. Not affiliated with the portal vendor.
 
 ## Funkce / Features
 
@@ -27,7 +27,7 @@ Add this repository as a custom repository, category **Integration**, and select
 
 ## Dashboard
 
-Copy `frontend/sw-icanteen-card.js` into `/config/www/`. Add `/local/sw-icanteen-card.js?v=2.1.0` as a JavaScript module in dashboard resources. Add a manual card:
+Copy `frontend/sw-icanteen-card.js` into `/config/www/`. Add `/local/sw-icanteen-card.js?v=2.2.0` as a JavaScript module in dashboard resources. Add a manual card:
 
 ```yaml
 type: custom:sw-icanteen-card
@@ -50,9 +50,13 @@ account: Dítě 1
 
 Omit `account` to show the account switcher. Account-specific external links can be set using `canteen_urls` keyed by config entry ID. Multi-account live testing is still pending.
 
+## Celodenní strava / Whole-day changes (experimental)
+
+Enable the buttons explicitly by adding `enable_day_actions: true` to the dashboard card. Only administrators can call the action. Each change needs confirmation. The server is queried afresh before every change; only its own matching make/delete actions are used. The integration stops on a failure and never blindly retries. Multiple alternatives or portions and locked meals are rejected. There is no transactional rollback. Actual ordering and cancellation have not yet been live-tested. Keep the official portal available for verification.
+
 ## Omezení / Limitations
 
-This integration is read-only. Ordering and cancellation are performed on the canteen website; bank account information and automatic payments are not supported. Data depends on each canteen's configuration, HTML and default date filters. Missing menu information does not mean no meals are ordered. Menu cache normally refreshes every two hours; account data every 30 minutes. Manual refresh does not bypass the menu cache. Login failures may leave the config entry in a retry state. Do not rely on this beta for allergen safety, order deadlines, or accounting without checking the official portal.
+Experimental whole-day changes are available only with explicit opt-in and admin permissions. The operation is not atomic; partial changes may occur, so verify the official portal on any error. Reordering is only attempted when the portal provides an explicit supported make action and alternatives are unambiguous. Bank account information and automatic payments are not supported. Data depends on each canteen's configuration, HTML and default date filters. Missing menu information does not mean no meals are ordered. Menu cache normally refreshes every two hours; account data every 30 minutes. Manual refresh does not bypass the menu cache. Login failures may leave the config entry in a retry state. Do not rely on this beta for allergen safety, order deadlines, or accounting without checking the official portal.
 
 Credentials are stored in the Home Assistant config entry. Keep your HA instance and backups private. Entity attributes may include meal and payment history; restrict dashboard access appropriately. Do not attach real credentials, tokens, student names or unredacted logs to issues.
 
