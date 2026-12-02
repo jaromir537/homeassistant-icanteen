@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojit iCanteen",
+        "description": "Zadejte adresu své jídelny a přihlašovací údaje.",
+        "data": {
+          "url": "Adresa jídelny",
+          "username": "Uživatelské jméno",
+          "password": "Heslo"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Zadejte HTTPS adresu strav.nasejidelna.cz s číslem jídelny."
+    },
+    "abort": {
+      "already_configured": "Účet již byl přidán."
+    }
+  }
+}
