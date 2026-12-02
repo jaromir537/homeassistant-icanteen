@@ -1,8 +1,25 @@
 class SWICanteenCard extends HTMLElement {
-  setConfig(config) { this.config=config; this.tab="tyden"; if(!this.shadowRoot)this.attachShadow({mode:"open"}); this.render(); }
+  setConfig(config) { this.config=config; this.tab="tyden"; this.selectedAccount=null; if(!this.shadowRoot)this.attachShadow({mode:"open"}); this.render(); }
   set hass(hass) { this._hass=hass; this.render(); }
   getCardSize(){return 10;}
-  id(key){return this.config?.entities?.[key] || "sensor.icanteen_"+key;}
+  accounts(){
+    const groups=new Map();
+    for(const [id,state] of Object.entries(this._hass?.states||{})){
+      const a=state.attributes||{};
+      if(!id.startsWith("sensor.")||!a.icanteen_account_id||!a.icanteen_key)continue;
+      if(!groups.has(a.icanteen_account_id))groups.set(a.icanteen_account_id,{id:a.icanteen_account_id,name:a.icanteen_account_name||"iCanteen",entities:{}});
+      groups.get(a.icanteen_account_id).entities[a.icanteen_key]=id;
+    }
+    const list=[...groups.values()].sort((a,b)=>a.id.localeCompare(b.id));
+    return list.map((a,i)=>({...a,label:this.config?.account_names?.[a.id]||((a.name==="iCanteen"||list.filter(b=>b.name===a.name).length>1)?a.name+" "+(i+1):a.name)}));
+  }
+  id(key){
+    if(this.config?.entities)return this.config.entities[key]||"sensor.icanteen_"+key;
+    const accounts=this.accounts();
+    if(!accounts.length&&!this.config?.account)return "sensor.icanteen_"+key;
+    const account=accounts.find(a=>a.id===this.selectedAccount);
+    return account?.entities[key];
+  }
   state(key){return this._hass?.states[this.id(key)];}
   value(key){const s=this.state(key)?.state; return !s||["unknown","unavailable"].includes(s)?"—":s;}
   cash(v){return v===null||v===undefined||v==="—"?"—":Number.isFinite(Number(v))?Number(v).toLocaleString("cs-CZ",{maximumFractionDigits:2})+" Kč":"—";}
@@ -22,6 +39,31 @@ class SWICanteenCard extends HTMLElement {
     .entry{margin:6px 0;overflow-wrap:anywhere}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0} details>summary{cursor:pointer;color:#69ccff} .empty{color:#a6bbc9;padding:10px 0}`);
     const card=add(root,"ha-card");
     add(card,"div","ICANTEEN • STRAVOVÁNÍ","kicker");add(card,"h2",this.config.title||"Školní stravování");
+    const accounts=this.accounts();
+    if(!this.config.entities&&accounts.length){
+      const fixed=this.config.account;
+      if(fixed){
+        const matches=accounts.filter(a=>a.id===fixed||a.name===fixed);
+        if(matches.length!==1){add(card,"div","Účet nebyl jednoznačně nalezen.","warn");return;}
+        this.selectedAccount=matches[0].id;
+      }else if(!accounts.some(a=>a.id===this.selectedAccount)){
+        this.selectedAccount=accounts.find(a=>a.entities.kredit==="sensor.icanteen_kredit")?.id||accounts[0].id;
+      }
+      if(!fixed&&accounts.length>1){
+        const selector=add(card,"div",undefined,"tabs");
+        for(const a of accounts){
+          const b=add(selector,"button",a.label,a.id===this.selectedAccount?"active":"");
+          b.type="button";b.onclick=()=>{this.selectedAccount=a.id;this.render();};
+        }
+        const totals=accounts.map(a=>this._hass.states[a.entities.utrata_mesic]?.state);
+        const valid=v=>v!=null&&v.trim()!==""&&Number.isFinite(Number(v));
+        const count=totals.filter(valid).length;
+        add(card,"div","Celkem objednané stravné – tento měsíc: "+(count===accounts.length?this.cash(totals.reduce((sum,v)=>sum+Number(v),0)):"—")+" ("+count+"/"+accounts.length+" účtů dostupných)","small");
+      }
+      add(card,"div",accounts.find(a=>a.id===this.selectedAccount)?.label||"","small");
+    }else if(this.config.account&&!this.config.entities){
+      add(card,"div","Účet zatím není dostupný.","warn");return;
+    }
     let stats=add(card,"div",undefined,"stats");
     for(const [label,key,monetary] of [["Kredit","kredit",true],["Zbývá do limitu","zbyva",true],["Objednáno do","objednano_do",false],["Objednané stravné – měsíc","utrata_mesic",true],["Limit","limit",true],["Poslední stravné","posledni_platba_stravne",true]]){
       const stat=add(stats,"div",undefined,"stat");add(stat,"div",label,"small");add(stat,"div",monetary?this.cash(this.value(key)):this.value(key),"big");
@@ -72,7 +114,8 @@ class SWICanteenCard extends HTMLElement {
     const actions=add(card,"div",undefined,"actions");
     const refresh=add(actions,"button","↻ Aktualizovat");
     refresh.onclick=async()=>{refresh.disabled=true;try{await this._hass.callService("homeassistant","update_entity",{entity_id:this.id("kredit")});}catch(e){refresh.textContent="Aktualizace selhala";}finally{refresh.disabled=false;}};
-    if(this.config.canteen_url){try{const url=new URL(this.config.canteen_url);if(url.protocol==="https:"&&url.hostname==="strav.nasejidelna.cz"&&/^\/\d+(?:\/login)?\/?$/.test(url.pathname)){const link=add(actions,"a","Správa objednávek na iCanteen","link");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";}}catch(e){}}
+    const targetUrl=this.config.canteen_urls?.[this.selectedAccount]||((accounts.length<=1||this.config.account||this.config.entities)?this.config.canteen_url:null);
+    if(targetUrl){try{const url=new URL(targetUrl);if(url.protocol==="https:"&&url.hostname==="strav.nasejidelna.cz"&&/^\/\d+(?:\/login)?\/?$/.test(url.pathname)){const link=add(actions,"a","Správa objednávek na iCanteen","link");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";}}catch(e){}}
     const sync=this.state("synchronizace");
     const f=s=>{if(!s||s==="—")return "—";const d=new Date(s);return Number.isNaN(+d)?s:d.toLocaleString("cs-CZ");};
     add(card,"div","Synchronizace účtu: "+f(this.value("synchronizace")),"small");
