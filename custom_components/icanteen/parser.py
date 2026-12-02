@@ -110,12 +110,15 @@ def menu(root):
         if not name:
             continue
         status = txt(b.first(cls="bt-state"))
-        ordered = True if b.has("has-order") else (False if status.casefold() in ("neobjednáno", "odhlášeno") else None)
+        action = re.search(r"[?&]type=(make|delete)(?:&|\'|$)", b.a.get("onclick") or "")
+        op = action.group(1) if action else None
+        ordered = True if b.has("has-order") else (False if status.casefold() in ("neobjednáno", "odhlášeno") or op == "make" else None)
         allergens = sorted({int(txt(n)) for n in m.all(cls="alg-no") if txt(n).isdigit()})
         food = re.sub(r"\s+([,.;])", r"\1", txt(m, ("sub",))).strip(" ,")
         timings = [txt(n) for n in item.all(cls="timing-row")]
         result.setdefault(day, []).append({
             "meal_id": b.a["id"].split("-")[1],
+            "day_action": op,
             "name": name, "food": food, "price": price,
             "allergens": allergens, "status": status or ("objednáno" if ordered is True else "neobjednáno" if ordered is False else "nezjištěno"),
             "ordered": ordered, "quantity": quantity(txt(b.first(cls="warning"))),
