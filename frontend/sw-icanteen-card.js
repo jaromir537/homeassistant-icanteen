@@ -1,0 +1,84 @@
+class SWICanteenCard extends HTMLElement {
+  setConfig(config) { this.config=config; this.tab="tyden"; if(!this.shadowRoot)this.attachShadow({mode:"open"}); this.render(); }
+  set hass(hass) { this._hass=hass; this.render(); }
+  getCardSize(){return 10;}
+  id(key){return this.config?.entities?.[key] || "sensor.icanteen_"+key;}
+  state(key){return this._hass?.states[this.id(key)];}
+  value(key){const s=this.state(key)?.state; return !s||["unknown","unavailable"].includes(s)?"—":s;}
+  cash(v){return v===null||v===undefined||v==="—"?"—":Number.isFinite(Number(v))?Number(v).toLocaleString("cs-CZ",{maximumFractionDigits:2})+" Kč":"—";}
+  render(){
+    if(!this.shadowRoot||!this._hass)return;
+    const root=this.shadowRoot; root.replaceChildren();
+    const add=(parent,tag,text,cls)=>{let n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n;};
+    add(root,"style",`ha-card{padding:16px;background:#08131e;color:#e3f2ff;border:1px solid #28516c;border-radius:16px;font-family:inherit}
+    h2{color:#69ccff;font-size:19px;margin:6px 0 14px} h3{color:#69ccff;margin:18px 0 8px;font-size:16px}
+    .kicker{color:#69ccff;font-size:11px;letter-spacing:1.6px;font-weight:bold}
+    .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .stat,.day,.entry{background:#102334;border:1px solid #28516c;border-radius:10px;padding:10px}
+    .small{font-size:12px;color:#a6bbc9;line-height:1.5}.big{font-size:20px;color:#69ccff;font-weight:700;margin-top:3px}
+    .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0} button,a.link{border:1px solid #34627e;background:#112c40;color:#86d8ff;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;text-decoration:none}
+    button.active{background:#235878;color:white} .day{margin-bottom:8px} .meal{border-top:1px solid #28516c;padding:9px 0;line-height:1.5}
+    .meal:first-of-type{border-top:0}.line{display:flex;justify-content:space-between;gap:8px;align-items:start}.ok{color:#70e1ac}.warn{color:#ffb36b}
+    .entry{margin:6px 0;overflow-wrap:anywhere}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0} details>summary{cursor:pointer;color:#69ccff} .empty{color:#a6bbc9;padding:10px 0}`);
+    const card=add(root,"ha-card");
+    add(card,"div","ICANTEEN • STRAVOVÁNÍ","kicker");add(card,"h2",this.config.title||"Školní stravování");
+    let stats=add(card,"div",undefined,"stats");
+    for(const [label,key,monetary] of [["Kredit","kredit",true],["Zbývá do limitu","zbyva",true],["Objednáno do","objednano_do",false],["Objednané stravné – měsíc","utrata_mesic",true],["Limit","limit",true],["Poslední stravné","posledni_platba_stravne",true]]){
+      const stat=add(stats,"div",undefined,"stat");add(stat,"div",label,"small");add(stat,"div",monetary?this.cash(this.value(key)):this.value(key),"big");
+      if(key.startsWith("posledni"))add(stat,"div",this.state(key)?.attributes?.date||"","small");
+    }
+    const tabs=add(card,"div",undefined,"tabs");
+    const options=[["dnes","Dnes"],["zitra","Zítra"],["tyden","Tento týden"],["pristi_tyden","Příští týden"],["mesic","Měsíc"],["platby","Platby"],["objednavky","Objednávky"],["historie","Historie"]];
+    for(const [key,label] of options){let b=add(tabs,"button",label,key===this.tab?"active":"");b.type="button";b.onclick=()=>{this.tab=key;this.render();};}
+    const isMenu=["dnes","zitra","tyden","pristi_tyden","mesic"].includes(this.tab);
+    if(isMenu){
+      const state=this.state("jidelnicek_"+this.tab);
+      const days=state?.attributes?.days||[];
+      const costKey={dnes:"utrata_dnes",tyden:"utrata_tyden",pristi_tyden:"utrata_pristi_tyden",mesic:"utrata_mesic"}[this.tab];
+      if(costKey)add(card,"div","Cena objednané stravy: "+this.cash(this.value(costKey)),"small");
+      if(!days.length)add(card,"div","Jídelníček není dostupný.","empty");
+      for(const day of days){
+        const d=add(card,"div",undefined,"day");
+        const line=add(d,"div",undefined,"line");add(line,"strong",day.label);if(!day.menu_loaded)add(line,"span","Menu neověřeno","small");
+        if(!day.meals?.length)add(d,"div","Žádná dostupná data.","empty");
+        for(const m of day.meals||[]){
+          const meal=add(d,"div",undefined,"meal");
+          const l=add(meal,"div",undefined,"line");
+          add(l,"strong",m.name||"Jídlo");add(l,"strong",this.cash(m.price??m.order_total));
+          if(m.food)add(meal,"div",m.food);else add(meal,"div","Složení menu nedostupné","small");
+          add(meal,"div","Alergeny: "+(m.allergens?.length?m.allergens.join(", "):"neuvedeny"),"small");
+          add(meal,"div",(m.status||"Nezjištěno")+(m.quantity!=null?" · "+m.quantity+" ks":"")+(m.issued!=null?" · vydáno "+m.issued+" ks":""),m.ordered===true?"ok":"small");
+          for(const t of m.timings||[])add(meal,"div",t,"small");
+          if(m.reason)add(meal,"div",m.reason,"warn");
+        }
+      }
+    }else{
+      const state=this.state(this.tab);const rows=state?.attributes?.rows||[];
+      if(this.tab==="platby"){
+        add(card,"div","Poslední školné: "+this.cash(this.value("posledni_platba_skolne"))+" · "+(this.state("posledni_platba_skolne")?.attributes?.date||"—"),"small");
+      }
+      add(card,"div","Rozsah dle výchozího filtru iCanteen.","small");
+      if(!rows.length)add(card,"div","Žádná dostupná data.","empty");
+      for(const r of rows.slice(0,150)){
+        const e=add(card,"div",undefined,"entry"), l=add(e,"div",undefined,"line");
+        add(l,"strong",r.date||"");add(l,"strong",this.cash(r.amount??r.price));
+        add(e,"div",r.type||r.name||r.description||"");
+        if(r.method||r.note)add(e,"div",[r.method,r.note].filter(Boolean).join(" · "),"small");
+        if(r.ordered!=null||r.issued!=null)add(e,"div",`Objednáno: ${r.ordered??"—"} · Vydáno: ${r.issued??"—"}`,"small");
+        if(r.food)add(e,"div",r.food,"small");
+      }
+      if(rows.length>150)add(card,"div","Zobrazeno 150 z "+rows.length+" položek.","small");
+    }
+    const actions=add(card,"div",undefined,"actions");
+    const refresh=add(actions,"button","↻ Aktualizovat");
+    refresh.onclick=async()=>{refresh.disabled=true;try{await this._hass.callService("homeassistant","update_entity",{entity_id:this.id("kredit")});}catch(e){refresh.textContent="Aktualizace selhala";}finally{refresh.disabled=false;}};
+    if(this.config.canteen_url){try{const url=new URL(this.config.canteen_url);if(url.protocol==="https:"&&url.hostname==="strav.nasejidelna.cz"&&/^\/\d+(?:\/login)?\/?$/.test(url.pathname)){const link=add(actions,"a","Správa objednávek na iCanteen","link");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";}}catch(e){}}
+    const sync=this.state("synchronizace");
+    const f=s=>{if(!s||s==="—")return "—";const d=new Date(s);return Number.isNaN(+d)?s:d.toLocaleString("cs-CZ");};
+    add(card,"div","Synchronizace účtu: "+f(this.value("synchronizace")),"small");
+    add(card,"div","Poslední cyklus načítání menu: "+f(sync?.attributes?.menu_sync),"small");
+    if(sync?.attributes?.errors?.length)add(card,"div",sync.attributes.errors.join(" · "),"warn");
+    add(card,"div","Bankovní údaje nejsou ověřené. Změny objednávek se provádějí na webu jídelny.","small");
+  }
+}
+if(!customElements.get("sw-icanteen-card"))customElements.define("sw-icanteen-card",SWICanteenCard);
