@@ -23,6 +23,33 @@ class SWICanteenCard extends HTMLElement {
   state(key){return this._hass?.states[this.id(key)];}
   value(key){const s=this.state(key)?.state; return !s||["unknown","unavailable"].includes(s)?"—":s;}
   cash(v){return v===null||v===undefined||v==="—"?"—":Number.isFinite(Number(v))?Number(v).toLocaleString("cs-CZ",{maximumFractionDigits:2})+" Kč":"—";}
+  dayAction(parent,day,state,add){
+    if(!this.config.enable_day_actions||!this._hass?.user?.is_admin||!this._hass?.services?.icanteen?.set_day)return;
+    const id=state?.attributes?.icanteen_account_id;
+    const meals=day.meals||[];
+    const ids=meals.map(m=>String(m.meal_id||""));
+    const known=day.menu_loaded&&meals.length>0&&ids.every(v=>/^\d+$/.test(v))&&new Set(ids).size===ids.length&&meals.every(m=>typeof m.ordered==="boolean");
+    const hasOrder=meals.some(m=>m.ordered===true);
+    const desired=!hasOrder;
+    const pending=meals.filter(m=>m.ordered!==desired);
+    const valid=known&&pending.length>0&&pending.every(m=>m.can_change===true)&&(desired?new Set(meals.map(m=>m.name.toLowerCase())).size===meals.length:pending.every(m=>m.quantity===1));
+    const key=id+":"+day.date;
+    const b=add(parent,"button",desired?"Přihlásit celý den":"Odhlásit celý den",desired?"":"cancel");
+    b.type="button";b.disabled=!id||!valid||this._busy===key||["unknown","unavailable"].includes(state?.state);
+    if(!valid)add(parent,"div","Změna není dostupná nebo stav není jednoznačný.","small");
+    if(this._result?.key===key)add(parent,"div",this._result.text,this._result.ok?"ok":"warn");
+    b.onclick=async()=>{
+      const who=this.accounts().find(a=>a.id===id)?.label||state.attributes.icanteen_account_name||"iCanteen";
+      if(!window.confirm((desired?"Přihlásit":"Odhlásit")+" celý den?\n"+who+" · "+day.date+"\n"+pending.map(m=>m.name).join(", ")))return;
+      if(this._busy)return;
+      this._busy=key;this._result=null;this.render();
+      try{
+        await this._hass.callService("icanteen","set_day",{account_id:id,day:day.date,meal_ids:ids,ordered:desired,confirm:true});
+        this._result={key,ok:true,text:"Změna potvrzena jídelnou."};
+      }catch(e){this._result={key,ok:false,text:"Změna nebyla plně potvrzena. "+(e?.message||"Ověřte stav v jídelně.")};}
+      finally{this._busy=null;this.render();}
+    };
+  }
   render(){
     if(!this.shadowRoot||!this._hass)return;
     const root=this.shadowRoot; root.replaceChildren();
@@ -34,7 +61,7 @@ class SWICanteenCard extends HTMLElement {
     .stat,.day,.entry{background:#102334;border:1px solid #28516c;border-radius:10px;padding:10px}
     .small{font-size:12px;color:#a6bbc9;line-height:1.5}.big{font-size:20px;color:#69ccff;font-weight:700;margin-top:3px}
     .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0} button,a.link{border:1px solid #34627e;background:#112c40;color:#86d8ff;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;text-decoration:none}
-    button.active{background:#235878;color:white} .day{margin-bottom:8px} .meal{border-top:1px solid #28516c;padding:9px 0;line-height:1.5}
+    button.active{background:#235878;color:white} button.cancel{color:#ffb1b1;border-color:#a44d59} button:disabled{opacity:.5;cursor:not-allowed} .day{margin-bottom:8px} .meal{border-top:1px solid #28516c;padding:9px 0;line-height:1.5}
     .meal:first-of-type{border-top:0}.line{display:flex;justify-content:space-between;gap:8px;align-items:start}.ok{color:#70e1ac}.warn{color:#ffb36b}
     .entry{margin:6px 0;overflow-wrap:anywhere}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0} details>summary{cursor:pointer;color:#69ccff} .empty{color:#a6bbc9;padding:10px 0}`);
     const card=add(root,"ha-card");
@@ -93,6 +120,7 @@ class SWICanteenCard extends HTMLElement {
           for(const t of m.timings||[])add(meal,"div",t,"small");
           if(m.reason)add(meal,"div",m.reason,"warn");
         }
+        this.dayAction(d,day,state,add);
       }
     }else{
       const state=this.state(this.tab);const rows=state?.attributes?.rows||[];
@@ -121,7 +149,7 @@ class SWICanteenCard extends HTMLElement {
     add(card,"div","Synchronizace účtu: "+f(this.value("synchronizace")),"small");
     add(card,"div","Poslední cyklus načítání menu: "+f(sync?.attributes?.menu_sync),"small");
     if(sync?.attributes?.errors?.length)add(card,"div",sync.attributes.errors.join(" · "),"warn");
-    add(card,"div","Bankovní údaje nejsou ověřené. Změny objednávek se provádějí na webu jídelny.","small");
+    add(card,"div","Bankovní údaje nejsou ověřené. Celodenní změny jsou experimentální a vyžadují oprávnění správce.","small");
   }
 }
 if(!customElements.get("sw-icanteen-card"))customElements.define("sw-icanteen-card",SWICanteenCard);
