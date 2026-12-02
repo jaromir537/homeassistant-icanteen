@@ -53,6 +53,7 @@ class Client:
         self.cache = {}
         self.cache_at = None
         self.cache_day = None
+        self.lock = asyncio.Lock()
 
     async def fetch(self):
         now = dt_util.now()
@@ -195,12 +196,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
     client = Client(entry)
     async def update():
         try:
-            return await client.fetch()
+            async with client.lock:
+                return await client.fetch()
         except Exception as err:
             raise UpdateFailed("Nacitani iCanteen selhalo") from err
     coordinator = DataUpdateCoordinator(hass,_LOGGER,name="iCanteen",
         config_entry=entry, update_method=update, update_interval=timedelta(minutes=30))
     await coordinator.async_config_entry_first_refresh()
+    hass.data.setdefault("icanteen_clients", {})[entry.entry_id] = (client, coordinator)
     async_add_entities([CanteenSensor(coordinator,entry,*s) for s in SPECS])
 
 class CanteenSensor(CoordinatorEntity,SensorEntity):
