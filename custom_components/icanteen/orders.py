@@ -53,8 +53,10 @@ def plan(items, expected_ids, desired):
     if any(not item["name"] or item["ordered"] is None for item in items.values()):
         raise ValueError("Stav některého jídla není jednoznačný.")
     # Do not order multiple alternatives or alter multiple portions.
-    if desired and len({item["name"].casefold() for item in items.values()}) != len(items):
-        raise ValueError("Jídelna nabízí více variant. Použijte její web.")
+    if desired:
+        names = [item["name"].casefold().strip() for item in items.values()]
+        if len(set(names)) != len(names) or not set(names) <= {"přesnídávka", "snídaně", "oběd", "svačina", "večeře"}:
+            raise ValueError("Jídelna nabízí nejednoznačné varianty. Použijte její web.")
     if desired and any(item["ordered"] and item["quantity"] != 1 for item in items.values()):
         raise ValueError("Nejednoznačný počet porcí. Použijte web jídelny.")
     pending = [i for i in items.values() if i["ordered"] != desired]
